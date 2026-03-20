@@ -1,186 +1,240 @@
-//package com.example.service;
-//
-//import org.keycloak.OAuth2Constants;
-//import org.keycloak.admin.client.Keycloak;
-//import org.keycloak.admin.client.KeycloakBuilder;
-//import org.keycloak.representations.idm.CredentialRepresentation;
-//import org.keycloak.representations.idm.UserRepresentation;
-//import org.keycloak.representations.idm.ClientRepresentation;
-//import org.springframework.stereotype.Service;
-//
-//import java.util.Collections;
-//import java.util.List;
-//
-//@Service
-//public class KeycloakAdminService {
-//
-//    private final String serverUrl = "http://localhost:8080"; 
-//    private final String realm = "prajakta"; 
-//    private final String clientId = "admin-cli";
-//    private final String username = "prajakta"; 
-//    private final String password = "prajakta456";
-//
-//    // Helper to build Keycloak admin client
-//    private Keycloak getKeycloak() {
-//        return KeycloakBuilder.builder()
-//                .serverUrl(serverUrl)
-//                .realm("master") // admin user is in master realm
-//                .grantType(OAuth2Constants.PASSWORD)
-//                .clientId(clientId)
-//                .username(username)
-//                .password(password)
-//                .build();
-//    }
-//
-//    // Create a new user
-//    public String createUser(String newUsername, String userPassword) {
-//        try {
-//            Keycloak keycloak = getKeycloak();
-//
-//            UserRepresentation user = new UserRepresentation();
-//            user.setEnabled(true);
-//            user.setUsername(newUsername);
-//
-//            // Set password
-//            CredentialRepresentation credential = new CredentialRepresentation();
-//            credential.setType(CredentialRepresentation.PASSWORD);
-//            credential.setValue(userPassword);
-//            credential.setTemporary(false);
-//            user.setCredentials(Collections.singletonList(credential));
-//
-//            keycloak.realm(realm).users().create(user);
-//
-//            return "User created successfully!";
-//        } catch (Exception e) {
-//            e.printStackTrace(); // print full stack trace in console
-//            return "Error creating user: " + e.getMessage();
-//        }
-//    }
-//
-//    // List all users in the realm
-//    public List<UserRepresentation> getUsers() {
-//        try {
-//            Keycloak keycloak = getKeycloak();
-//            return keycloak.realm(realm).users().list();
-//        } catch (Exception e) {
-//            e.printStackTrace(); 
-//            return Collections.emptyList(); 
-//        }
-//    }
-//    // List all clients in the realm
-//    public List<ClientRepresentation> getClients() {
-//        Keycloak keycloak = getKeycloak();
-//        return keycloak.realm(realm).clients().findAll();
-//    }
-//   //create client 
-//    public String createClient(String clientName) {
-//        try {
-//            Keycloak keycloak = getKeycloak();
-//
-//            ClientRepresentation client = new ClientRepresentation();
-//            client.setClientId(clientName);
-//            client.setEnabled(true);
-//            client.setPublicClient(false);  // set false for confidential clients
-//            client.setDirectAccessGrantsEnabled(true);
-//
-//            keycloak.realm(realm).clients().create(client);
-//
-//            return "Client created successfully!";
-//        } catch (Exception e) {
-//            e.printStackTrace();
-//            return "Error creating client: " + e.getMessage();
-//        }
-//    }
-//
-//}
-
-
 package com.example.service;
 
-import org.keycloak.OAuth2Constants;
-import org.keycloak.admin.client.Keycloak;
-import org.keycloak.admin.client.KeycloakBuilder;
-import org.keycloak.representations.idm.CredentialRepresentation;
-import org.keycloak.representations.idm.UserRepresentation;
-import org.keycloak.representations.idm.ClientRepresentation;
-import org.springframework.stereotype.Service;
-
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import org.springframework.security.oauth2.jwt.Jwt;
+import com.example.dto.UserResponse;
 
 @Service
 public class KeycloakAdminService {
 
-    private final String serverUrl = "http://localhost:8080"; 
-    private final String realm = "prajakta"; 
-    private final String clientId = "admin-cli";
-    private final String username = "prajakta"; 
-    private final String password = "prajakta456";
+	@Value("${keycloak.server-url}")
+	private String serverUrl;
 
-    private Keycloak getKeycloak() {
-        return KeycloakBuilder.builder()
-                .serverUrl(serverUrl)
-                .realm("master") // admin user is in master realm
-                .grantType(OAuth2Constants.PASSWORD)
-                .clientId(clientId)
-                .username(username)
-                .password(password)
-                .build();
-    }
+	@Value("${keycloak.realm}")
+	private String realm;
 
-    public String createUser(String newUsername, String userPassword) {
-        try {
-            Keycloak keycloak = getKeycloak();
+	@Value("${keycloak.admin.username}")
+	private String username;
 
-            UserRepresentation user = new UserRepresentation();
-            user.setEnabled(true);
-            user.setUsername(newUsername);
+	@Value("${keycloak.admin.password}")
+	private String password;
 
-            CredentialRepresentation credential = new CredentialRepresentation();
-            credential.setType(CredentialRepresentation.PASSWORD);
-            credential.setValue(userPassword);
-            credential.setTemporary(false);
-            user.setCredentials(Collections.singletonList(credential));
+	@Value("${keycloak.client-id}")
+	private String clientId;
 
-            keycloak.realm(realm).users().create(user);
-            return "User created successfully!";
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "Error creating user: " + e.getMessage();
-        }
-    }
+	private final RestTemplate restTemplate = new RestTemplate();
 
-    public List<UserRepresentation> getUsers() {
-        try {
-            Keycloak keycloak = getKeycloak();
-            return keycloak.realm(realm).users().list();
-        } catch (Exception e) {
-            e.printStackTrace(); 
-            return Collections.emptyList(); 
-        }
-    }
+	// ================= TOKEN =================
 
-    public List<ClientRepresentation> getClients() {
-        Keycloak keycloak = getKeycloak();
-        return keycloak.realm(realm).clients().findAll();
-    }
+	private String getAdminToken() {
 
-    public String createClient(String clientName) {
-        try {
-            Keycloak keycloak = getKeycloak();
+		try {
 
-            ClientRepresentation client = new ClientRepresentation();
-            client.setClientId(clientName);
-            client.setEnabled(true);
-            client.setPublicClient(false);
-            client.setDirectAccessGrantsEnabled(true);
+			String tokenUrl = serverUrl + "/realms/master/protocol/openid-connect/token";
 
-            keycloak.realm(realm).clients().create(client);
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
 
-            return "Client created successfully!";
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "Error creating client: " + e.getMessage();
-        }
-    }
+			String body = "grant_type=password" + "&client_id=" + clientId + "&username=" + username + "&password="
+					+ password;
+
+			HttpEntity<String> request = new HttpEntity<>(body, headers);
+
+			ResponseEntity<String> response = restTemplate.postForEntity(tokenUrl, request, String.class);
+
+			ObjectMapper mapper = new ObjectMapper();
+			JsonNode jsonNode = mapper.readTree(response.getBody());
+
+			return jsonNode.get("access_token").asText();
+
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to get admin token: " + e.getMessage());
+		}
+	}
+
+	// ================= USERS =================
+
+	public List<UserResponse> getUsers() {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/users";
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+
+		HttpEntity<String> entity = new HttpEntity<>(headers);
+
+		ResponseEntity<List> response = restTemplate.exchange(url, HttpMethod.GET, entity, List.class);
+
+		List<Map<String, Object>> users = response.getBody();
+
+		return users.stream()
+				.map(user -> new UserResponse((String) user.get("id"), (String) user.get("username"),
+						(String) user.getOrDefault("email", ""), (String) user.getOrDefault("firstName", ""),
+						(String) user.getOrDefault("lastName", "")))
+				.collect(Collectors.toList());
+	}
+
+	public Object createUser(String username, String password) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/users";
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+		headers.setContentType(MediaType.APPLICATION_JSON);
+
+		Map<String, Object> user = new HashMap<>();
+		user.put("username", username);
+		user.put("enabled", true);
+
+		Map<String, Object> credential = new HashMap<>();
+		credential.put("type", "password");
+		credential.put("value", password);
+		credential.put("temporary", false);
+
+		user.put("credentials", List.of(credential));
+
+		HttpEntity<Map<String, Object>> entity = new HttpEntity<>(user, headers);
+
+		restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
+
+		return "User created successfully";
+	}
+
+	public Object updateUser(String userId, String newUsername) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/users/" + userId;
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+		headers.setContentType(MediaType.APPLICATION_JSON);
+
+		Map<String, Object> user = new HashMap<>();
+		user.put("username", newUsername);
+
+		HttpEntity<Map<String, Object>> entity = new HttpEntity<>(user, headers);
+
+		restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+
+		return "User updated successfully";
+	}
+
+	public Object deleteUser(String id) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/users/" + id;
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+
+		HttpEntity<String> entity = new HttpEntity<>(headers);
+
+		restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+
+		return "User deleted successfully";
+	}
+
+	// ================= CLIENTS =================
+
+	public Object getClients() {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/clients";
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+
+		HttpEntity<String> entity = new HttpEntity<>(headers);
+
+		return restTemplate.exchange(url, HttpMethod.GET, entity, Object.class).getBody();
+	}
+
+	public Object createClient(String clientName) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/clients";
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+		headers.setContentType(MediaType.APPLICATION_JSON);
+
+		Map<String, Object> client = new HashMap<>();
+		client.put("clientId", clientName);
+		client.put("enabled", true);
+		client.put("publicClient", true);
+
+		HttpEntity<Map<String, Object>> entity = new HttpEntity<>(client, headers);
+
+		restTemplate.exchange(url, HttpMethod.POST, entity, String.class);
+
+		return "Client created successfully";
+	}
+
+	public Object updateClient(String clientId, String newName) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/clients/" + clientId;
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+		headers.setContentType(MediaType.APPLICATION_JSON);
+
+		Map<String, Object> client = new HashMap<>();
+		client.put("clientId", newName);
+
+		HttpEntity<Map<String, Object>> entity = new HttpEntity<>(client, headers);
+
+		restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+
+		return "Client updated successfully";
+	}
+
+	public Object deleteClient(String clientId) {
+
+		String url = serverUrl + "/admin/realms/" + realm + "/clients/" + clientId;
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(getAdminToken());
+
+		HttpEntity<String> entity = new HttpEntity<>(headers);
+
+		restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+
+		return "Client deleted successfully";
+	}
+
+	public UserResponse getLoggedInUser(Jwt jwt) {
+		String issuer = jwt.getIssuer().toString().toLowerCase();
+
+		String username = jwt.getClaimAsString("preferred_username");
+		String email = jwt.getClaimAsString("email");
+		String firstName = jwt.getClaimAsString("given_name");
+		String lastName = jwt.getClaimAsString("family_name");
+		String id = jwt.getSubject();
+
+		if (issuer.contains("google")) {
+			username = jwt.getClaimAsString("email");
+			firstName = jwt.getClaimAsString("given_name");
+			lastName = jwt.getClaimAsString("family_name");
+		} else if (issuer.contains("microsoft") || issuer.contains("live") || issuer.contains("azure")) {
+			username = jwt.getClaimAsString("upn"); // Microsoft username
+			firstName = jwt.getClaimAsString("given_name");
+			lastName = jwt.getClaimAsString("family_name");
+			if (email == null) {
+				email = jwt.getClaimAsString("email");
+			}
+		}
+
+		return new UserResponse(id, username, email, firstName, lastName);
+	}
 }

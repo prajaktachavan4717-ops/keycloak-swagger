@@ -1,0 +1,10 @@
+FROM quay.io/keycloak/keycloak:21.1.1
+
+ENV KEYCLOAK_ADMIN=project
+ENV KEYCLOAK_ADMIN_PASSWORD=project123
+
+EXPOSE 8080
+
+COPY prajakta-realm.json /opt/keycloak/data/import/realm.json
+
+ENTRYPOINT ["/opt/keycloak/bin/kc.sh", "start-dev","--http-port=9090",  "--import-realm"]
